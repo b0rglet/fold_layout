@@ -1,0 +1,15 @@
+.DS_Store
+.idea/
+*.iml
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.fvm/
+build/
+coverage/
+doc/api/
+pubspec.lock
+.build/
+.swiftpm/
+DerivedData/
+xcuserdata/
