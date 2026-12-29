@@ -5,11 +5,6 @@ import 'package:flutter/widgets.dart';
 
 import 'scope.dart';
 
-/// A [FoldSafeAlign] that centers its panel.
-class FoldSafeCenter extends FoldSafeAlign {
-  const FoldSafeCenter({super.key, super.anchorPoint, required super.child});
-}
-
 /// Aligns a panel in the visible view, or in the fold pane nearest
 /// [anchorPoint], clear of cameras. Give it the whole view: it applies the safe
 /// area and keyboard itself.

@@ -1,4 +1,4 @@
-export 'src/bar_layout.dart';
 export 'src/layout.dart';
-export 'src/safe_center.dart' show FoldSafeAlign, FoldSafeCenter;
+export 'src/panes.dart';
+export 'src/safe_align.dart' show FoldSafeAlign;
 export 'src/scope.dart' show FoldLayoutScope;

@@ -5,12 +5,36 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart' show Axis;
 
 /// A physical edge, already resolved for the reading direction.
-enum FoldBarEdge { bottom, left, right }
+enum FoldBarEdge {
+  bottom,
+  left,
+  right;
+
+  /// The long axis of a bar on this edge.
+  Axis get axis => this == bottom ? Axis.horizontal : Axis.vertical;
+
+  /// What [bar], placed on this edge, leaves of [area].
+  Rect beside(Rect bar, Rect area) => switch (this) {
+    bottom => Rect.fromLTRB(area.left, area.top, area.right, bar.top),
+    left => Rect.fromLTRB(
+      math.max(area.left, bar.right),
+      area.top,
+      area.right,
+      area.bottom,
+    ),
+    right => Rect.fromLTRB(
+      area.left,
+      area.top,
+      math.min(area.right, bar.left),
+      area.bottom,
+    ),
+  };
+}
 
 enum FoldHingeStatus { unknown, closed, partiallyOpen, fullyOpen }
 
 /// Fold and camera geometry in logical pixels from the top left of the hosting
-/// Flutter view.
+/// Flutter view, or of the pane around it.
 @immutable
 class FoldLayout {
   factory FoldLayout({
@@ -112,6 +136,15 @@ class FoldLayout {
     );
     return merged == this ? this : merged;
   }
+
+  /// The same regions in the coordinates of [area], a part of this view.
+  FoldLayout inside(Rect area) => FoldLayout(
+    viewSize: area.size,
+    barEdge: barEdge,
+    hingeStatus: hingeStatus,
+    occlusions: occlusions.map((r) => r.shift(-area.topLeft)),
+    divisions: divisions.map((r) => r.shift(-area.topLeft)),
+  );
 
   static List<Rect> _clip(
     Iterable<Rect> input,
@@ -223,20 +256,17 @@ class FoldLayout {
     Rect viewport,
     Rect safeArea, {
     required double thickness,
-    required double minimumLength,
+    double minimumLength = 0,
     FoldBarEdge? edge,
   }) {
     final safe = safeArea.intersect(viewport);
     if (safe.isEmpty || thickness <= 0) return null;
     final placement = edge ?? barEdge;
-    final axis = placement == FoldBarEdge.bottom
-        ? Axis.horizontal
-        : Axis.vertical;
+    final axis = placement.axis;
     Rect? longest(Rect strip) {
-      final runs = clearRunsIn(strip, axis);
       double length(Rect r) => axis == Axis.horizontal ? r.width : r.height;
       Rect? best;
-      for (final run in runs) {
+      for (final run in clearRunsIn(strip, axis)) {
         if (length(run) >= minimumLength &&
             (best == null || length(run) > length(best))) {
           best = run;

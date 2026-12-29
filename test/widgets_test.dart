@@ -42,7 +42,7 @@ void main() {
           ),
           child: FoldLayoutScope(
             source: source,
-            child: FoldSafeCenter(
+            child: FoldSafeAlign(
               child: Builder(
                 builder: (context) {
                   expect(MediaQuery.viewInsetsOf(context), EdgeInsets.zero);
@@ -186,40 +186,47 @@ void main() {
     );
   }
 
-  testWidgets('safe area, keyboard insets and text scaling stay with Flutter', (
-    tester,
-  ) async {
+  testWidgets('each part gets the insets it touches', (tester) async {
     const media = MediaQueryData(
       size: size,
       padding: EdgeInsets.fromLTRB(20, 10, 30, 0),
+      viewPadding: EdgeInsets.fromLTRB(20, 10, 30, 34),
       viewInsets: EdgeInsets.only(bottom: 200),
       textScaler: TextScaler.linear(2),
     );
+    late MediaQueryData body, bar;
     await tester.pumpWidget(
       MediaQuery(
         data: media,
-        child: SafeArea(
-          child: FoldLayoutScope(
-            child: FoldBarLayout(
-              body: const SizedBox(key: bodyKey),
-              barBuilder: (context, _) {
-                expect(MediaQuery.viewInsetsOf(context).bottom, 200);
-                expect(MediaQuery.textScalerOf(context).scale(12), 24);
-                return const SizedBox(key: barKey, height: 50);
+        child: FoldLayoutScope(
+          child: FoldBarLayout(
+            body: Builder(
+              builder: (context) {
+                body = MediaQuery.of(context);
+                return const SizedBox(key: bodyKey);
               },
             ),
+            barBuilder: (context, _) {
+              bar = MediaQuery.of(context);
+              return const SizedBox(key: barKey);
+            },
           ),
         ),
       ),
     );
     expect(
       tester.getRect(find.byKey(bodyKey)),
-      const Rect.fromLTRB(20, 10, 770, 550),
+      const Rect.fromLTRB(0, 0, 800, 516),
     );
     expect(
       tester.getRect(find.byKey(barKey)),
-      const Rect.fromLTRB(20, 550, 770, 600),
+      const Rect.fromLTRB(0, 516, 800, 600),
     );
+    expect(body.padding, const EdgeInsets.fromLTRB(20, 10, 30, 0));
+    expect(body.viewInsets.bottom, 116);
+    expect(bar.viewPadding, const EdgeInsets.fromLTRB(20, 0, 30, 34));
+    expect(bar.viewInsets.bottom, 200);
+    expect(bar.textScaler.scale(12), 24);
   });
 
   testWidgets(
@@ -336,7 +343,7 @@ void main() {
             ),
           ],
         ),
-        child: FoldSafeCenter(
+        child: FoldSafeAlign(
           child: SizedBox(key: bodyKey, width: 300, height: 200),
         ),
       ),

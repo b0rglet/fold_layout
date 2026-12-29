@@ -151,6 +151,22 @@ void main() {
     expect(open.panesIn(room), [room]);
   });
 
+  test('a pane sees its own part of the regions', () {
+    final snapshot = layout(
+      occlusions: [const Rect.fromLTWH(820, 0, 80, 100)],
+      divisions: [const Rect.fromLTWH(450, 0, 0, 600)],
+    );
+    final [left, right] = snapshot.panesIn(room);
+    expect(snapshot.inside(left), FoldLayout(viewSize: left.size));
+    expect(
+      snapshot.inside(right),
+      FoldLayout(
+        viewSize: right.size,
+        occlusions: const [Rect.fromLTWH(370, 0, 80, 100)],
+      ),
+    );
+  });
+
   test('a flat view has one pane even with an active inner camera', () {
     final snapshot = layout(
       occlusions: [const Rect.fromLTRB(860, -10, 950, 120)],

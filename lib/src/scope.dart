@@ -23,16 +23,25 @@ class FoldLayoutScope extends StatelessWidget {
 
   /// Without a scope, holds just the regions Flutter reports.
   static FoldLayout of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<_LayoutData>()?.layout ??
+      context.dependOnInheritedWidgetOfExactType<LayoutData>()?.layout ??
       FoldLayout.empty.forViewport(
         MediaQuery.sizeOf(context),
         MediaQuery.displayFeaturesOf(context),
       );
 
+  /// The center of the widget at [context] in view coordinates. As an
+  /// `anchorPoint`, it opens a dialog in the pane of that widget.
+  static Offset? anchorOf(BuildContext context) {
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return null;
+    final point = box.localToGlobal(box.size.center(Offset.zero));
+    return point.isFinite ? point : null;
+  }
+
   @override
   Widget build(BuildContext context) {
     if (source == null &&
-        context.getInheritedWidgetOfExactType<_LayoutData>() != null) {
+        context.getInheritedWidgetOfExactType<LayoutData>() != null) {
       return child;
     }
     return ValueListenableBuilder<FoldLayout>(
@@ -44,7 +53,7 @@ class FoldLayoutScope extends StatelessWidget {
         final publish =
             media.displayFeatures.isEmpty && layout.displayFeatures.isNotEmpty;
         // The tree keeps one shape, so a new layout rebuilds nothing below.
-        return _LayoutData(
+        return LayoutData(
           layout,
           MediaQuery(
             data: publish
@@ -58,12 +67,13 @@ class FoldLayoutScope extends StatelessWidget {
   }
 }
 
-class _LayoutData extends InheritedWidget {
-  const _LayoutData(this.layout, Widget child) : super(child: child);
+class LayoutData extends InheritedWidget {
+  const LayoutData(this.layout, Widget child, {super.key})
+    : super(child: child);
   final FoldLayout layout;
 
   @override
-  bool updateShouldNotify(_LayoutData oldWidget) => layout != oldWidget.layout;
+  bool updateShouldNotify(LayoutData oldWidget) => layout != oldWidget.layout;
 }
 
 final _platformLayout = _PlatformLayout();
