@@ -12,6 +12,9 @@ import 'layout.dart';
 /// Where Flutter reports no display features, the scope publishes the layout's
 /// regions in [MediaQuery]. Above the navigator, that keeps Flutter's own
 /// dialogs and sheets on one side of a fold.
+///
+/// Inside another scope, a scope without readings of its own changes nothing,
+/// so a test can wrap a whole app that has one.
 class FoldLayoutScope extends StatelessWidget {
   const FoldLayoutScope({super.key, this.source, required this.child});
 
@@ -27,26 +30,32 @@ class FoldLayoutScope extends StatelessWidget {
       );
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder<FoldLayout>(
-    valueListenable: source ?? _platformLayout,
-    child: child,
-    builder: (context, platform, child) {
-      final media = MediaQuery.of(context);
-      final layout = platform.forViewport(media.size, media.displayFeatures);
-      final publish =
-          media.displayFeatures.isEmpty && layout.displayFeatures.isNotEmpty;
-      // The tree keeps one shape, so a new layout rebuilds nothing below.
-      return _LayoutData(
-        layout,
-        MediaQuery(
-          data: publish
-              ? media.copyWith(displayFeatures: layout.displayFeatures)
-              : media,
-          child: child!,
-        ),
-      );
-    },
-  );
+  Widget build(BuildContext context) {
+    if (source == null &&
+        context.getInheritedWidgetOfExactType<_LayoutData>() != null) {
+      return child;
+    }
+    return ValueListenableBuilder<FoldLayout>(
+      valueListenable: source ?? _platformLayout,
+      child: child,
+      builder: (context, platform, child) {
+        final media = MediaQuery.of(context);
+        final layout = platform.forViewport(media.size, media.displayFeatures);
+        final publish =
+            media.displayFeatures.isEmpty && layout.displayFeatures.isNotEmpty;
+        // The tree keeps one shape, so a new layout rebuilds nothing below.
+        return _LayoutData(
+          layout,
+          MediaQuery(
+            data: publish
+                ? media.copyWith(displayFeatures: layout.displayFeatures)
+                : media,
+            child: child!,
+          ),
+        );
+      },
+    );
+  }
 }
 
 class _LayoutData extends InheritedWidget {
