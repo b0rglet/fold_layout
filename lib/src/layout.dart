@@ -15,7 +15,6 @@ enum FoldHingeStatus { unknown, closed, partiallyOpen, fullyOpen }
 class FoldLayout {
   factory FoldLayout({
     required Size viewSize,
-    required bool supportsReservedRegions,
     FoldBarEdge barEdge = FoldBarEdge.bottom,
     FoldHingeStatus hingeStatus = FoldHingeStatus.unknown,
     Iterable<Rect> occlusions = const [],
@@ -25,74 +24,93 @@ class FoldLayout {
       throw ArgumentError.value(viewSize, 'viewSize');
     }
     final view = Offset.zero & viewSize;
-    return FoldLayout._(
-      viewSize,
-      supportsReservedRegions,
-      barEdge,
-      hingeStatus,
-      _clip(occlusions, view, allowLine: false),
-      _clip(divisions, view, allowLine: true),
-    );
+    final cuts = _clip(occlusions, view, allowLine: false);
+    final folds = _clip(divisions, view, allowLine: true);
+    return FoldLayout._(viewSize, barEdge, hingeStatus, cuts, folds, [
+      for (final (regions, type, state) in [
+        (cuts, DisplayFeatureType.cutout, DisplayFeatureState.unknown),
+        (folds, DisplayFeatureType.fold, DisplayFeatureState.postureHalfOpened),
+      ])
+        for (final bounds in regions)
+          DisplayFeature(bounds: bounds, type: type, state: state),
+    ]);
   }
 
   const FoldLayout._(
     this.viewSize,
-    this.supportsReservedRegions,
     this.barEdge,
     this.hingeStatus,
     this.occlusions,
     this.divisions,
+    this.displayFeatures,
   );
 
   static const empty = FoldLayout._(
     Size.zero,
-    false,
     FoldBarEdge.bottom,
     FoldHingeStatus.unknown,
+    [],
     [],
     [],
   );
 
   final Size viewSize;
-  final bool supportsReservedRegions;
   final FoldBarEdge barEdge;
   final FoldHingeStatus hingeStatus;
   final List<Rect> occlusions;
   final List<Rect> divisions;
 
+  /// The regions as Flutter describes them. MediaQuery compares this list by
+  /// identity, so a layout keeps one.
+  final List<DisplayFeature> displayFeatures;
+
   /// Flutter and UIKit can deliver new window dimensions on adjacent frames.
-  bool matchesView(Size size) =>
+  bool _matches(Size size) =>
       (viewSize.width - size.width).abs() <= 1 &&
       (viewSize.height - size.height).abs() <= 1;
 
-  /// Adds the display features Flutter reports, and drops a snapshot taken at
-  /// another view size.
-  FoldLayout forViewport(Size size, List<DisplayFeature> features) {
-    final snapshot = matchesView(size) ? this : empty;
-    if (features.isEmpty) return snapshot;
-    final cuts = <Rect>[], folds = <Rect>[];
-    for (final feature in features) {
-      final bounds = feature.bounds;
-      if (bounds.isEmpty &&
-          feature.state != DisplayFeatureState.postureHalfOpened) {
-        continue;
-      }
-      switch (feature.type) {
+  /// Adds the display features Flutter reports, and drops regions measured at
+  /// another view size. Their posture stands in for an unknown hinge status.
+  FoldLayout forViewport(
+    Size size, [
+    List<DisplayFeature> features = const [],
+  ]) {
+    final matches = _matches(size);
+    if (matches && features.isEmpty) return this;
+    final cuts = [if (matches) ...occlusions];
+    final folds = [if (matches) ...divisions];
+    for (final DisplayFeature(:bounds, :type, :state) in features) {
+      switch (type) {
         case DisplayFeatureType.cutout || DisplayFeatureType.unknown:
-          if (!snapshot.occlusions.contains(bounds)) cuts.add(bounds);
+          cuts.add(bounds);
+        // A fold divides nothing while flat. A hinge hides what is under it.
+        case DisplayFeatureType.fold
+            when state == DisplayFeatureState.postureFlat:
+          break;
         case DisplayFeatureType.fold || DisplayFeatureType.hinge:
-          if (!snapshot.divisions.contains(bounds)) folds.add(bounds);
+          if (!bounds.isEmpty ||
+              state == DisplayFeatureState.postureHalfOpened) {
+            folds.add(bounds);
+          }
       }
     }
-    if (cuts.isEmpty && folds.isEmpty) return snapshot;
-    return FoldLayout(
+    final postures = {for (final feature in features) feature.state};
+    final merged = FoldLayout(
       viewSize: size,
-      supportsReservedRegions: snapshot.supportsReservedRegions,
-      barEdge: snapshot.barEdge,
-      hingeStatus: snapshot.hingeStatus,
-      occlusions: [...snapshot.occlusions, ...cuts],
-      divisions: [...snapshot.divisions, ...folds],
+      barEdge: barEdge,
+      hingeStatus: switch (hingeStatus) {
+        FoldHingeStatus.unknown
+            when postures.contains(DisplayFeatureState.postureHalfOpened) =>
+          FoldHingeStatus.partiallyOpen,
+        FoldHingeStatus.unknown
+            when postures.contains(DisplayFeatureState.postureFlat) =>
+          FoldHingeStatus.fullyOpen,
+        _ => hingeStatus,
+      },
+      occlusions: cuts,
+      divisions: folds,
     );
+    return merged == this ? this : merged;
   }
 
   static List<Rect> _clip(
@@ -104,14 +122,10 @@ class FoldLayout {
     final result = <Rect>{};
     for (final rect in input) {
       if (!rect.isFinite || rect.width < 0 || rect.height < 0) continue;
-      final clipped = rect.intersect(view);
-      if (!clipped.isEmpty ||
-          (allowLine &&
-              rect.isEmpty &&
-              clipped.width >= 0 &&
-              clipped.height >= 0 &&
-              (clipped.width > 0 || clipped.height > 0))) {
-        result.add(clipped);
+      // A line on the edge of the view overlaps nothing and divides nothing.
+      if (view.overlaps(rect) &&
+          (allowLine ? rect.longestSide > 0 : !rect.isEmpty)) {
+        result.add(rect.intersect(view));
       }
     }
     final sorted = result.toList()
@@ -287,7 +301,6 @@ class FoldLayout {
       viewSize == other.viewSize &&
       barEdge == other.barEdge &&
       hingeStatus == other.hingeStatus &&
-      supportsReservedRegions == other.supportsReservedRegions &&
       listEquals(occlusions, other.occlusions) &&
       listEquals(divisions, other.divisions);
 
@@ -296,7 +309,6 @@ class FoldLayout {
     viewSize,
     barEdge,
     hingeStatus,
-    supportsReservedRegions,
     Object.hashAll(occlusions),
     Object.hashAll(divisions),
   );

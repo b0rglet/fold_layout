@@ -64,14 +64,9 @@ void main() {
         isTrue,
         reason: 'Expected $expectedFold, got ${latest.divisions}',
       );
-      const expected = String.fromEnvironment('FOLD_EXPECT_REGIONS');
-      if (expected.isNotEmpty) {
-        expect(latest.supportsReservedRegions, expected == 'true');
-      }
-      if (!latest.supportsReservedRegions) {
-        expect(latest.divisions, isEmpty);
-        expect(latest.occlusions, isEmpty);
-        expect(latest.barEdge, FoldBarEdge.bottom);
+      const hinge = String.fromEnvironment('FOLD_EXPECT_HINGE');
+      if (hinge.isNotEmpty) {
+        expect(latest.hingeStatus != FoldHingeStatus.unknown, hinge == 'true');
       }
       await tester.tapAt(logicalSize.center(Offset.zero));
       await tester.pump();

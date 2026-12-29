@@ -6,23 +6,46 @@ import 'package:flutter/widgets.dart';
 
 import 'layout.dart';
 
-/// Provides the current [FoldLayout] to descendants. [source] replaces the
-/// platform reading.
+/// Provides the current [FoldLayout] to descendants: the platform's regions and
+/// those Flutter reports. [source] replaces the platform reading.
+///
+/// Where Flutter reports no display features, the scope publishes the layout's
+/// regions in [MediaQuery]. Above the navigator, that keeps Flutter's own
+/// dialogs and sheets on one side of a fold.
 class FoldLayoutScope extends StatelessWidget {
   const FoldLayoutScope({super.key, this.source, required this.child});
 
   final ValueListenable<FoldLayout>? source;
   final Widget child;
 
+  /// Without a scope, holds just the regions Flutter reports.
   static FoldLayout of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_LayoutData>()?.layout ??
-      FoldLayout.empty;
+      FoldLayout.empty.forViewport(
+        MediaQuery.sizeOf(context),
+        MediaQuery.displayFeaturesOf(context),
+      );
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<FoldLayout>(
     valueListenable: source ?? _platformLayout,
     child: child,
-    builder: (context, layout, child) => _LayoutData(layout, child!),
+    builder: (context, platform, child) {
+      final media = MediaQuery.of(context);
+      final layout = platform.forViewport(media.size, media.displayFeatures);
+      final publish =
+          media.displayFeatures.isEmpty && layout.displayFeatures.isNotEmpty;
+      // The tree keeps one shape, so a new layout rebuilds nothing below.
+      return _LayoutData(
+        layout,
+        MediaQuery(
+          data: publish
+              ? media.copyWith(displayFeatures: layout.displayFeatures)
+              : media,
+          child: child!,
+        ),
+      );
+    },
   );
 }
 
@@ -73,7 +96,6 @@ class _PlatformLayout extends ChangeNotifier
           (data['width'] as num).toDouble(),
           (data['height'] as num).toDouble(),
         ),
-        supportsReservedRegions: data['supported'] as bool,
         barEdge: FoldBarEdge.values.byName(data['barEdge'] as String),
         hingeStatus: FoldHingeStatus.values.byName(
           data['hingeStatus'] as String? ?? 'unknown',

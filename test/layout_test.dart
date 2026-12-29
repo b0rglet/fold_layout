@@ -10,12 +10,7 @@ const room = Rect.fromLTRB(0, 0, 900, 600);
 FoldLayout layout({
   List<Rect> divisions = const [],
   List<Rect> occlusions = const [],
-}) => FoldLayout(
-  viewSize: view,
-  supportsReservedRegions: true,
-  divisions: divisions,
-  occlusions: occlusions,
-);
+}) => FoldLayout(viewSize: view, divisions: divisions, occlusions: occlusions);
 
 void main() {
   test('an app can place a side rail while UIKit prefers the bottom', () {
@@ -39,7 +34,6 @@ void main() {
       final side = left ? 0.0 : 867.0;
       Rect? bar(List<Rect> occlusions) => FoldLayout(
         viewSize: size,
-        supportsReservedRegions: true,
         barEdge: left ? FoldBarEdge.left : FoldBarEdge.right,
         occlusions: occlusions,
       ).navigationBarIn(viewport, safe, thickness: 62, minimumLength: 88);
@@ -74,13 +68,20 @@ void main() {
         state: DisplayFeatureState.postureFlat,
       );
       final native = layout(occlusions: [camera]);
-      expect(
-        identical(native.forViewport(view, [cutout, flat]), native),
-        isTrue,
-      );
+      expect(identical(native.forViewport(view, [cutout]), native), isTrue);
+      final open = native.forViewport(view, [cutout, flat]);
+      expect(open.occlusions, [camera]);
+      expect(open.divisions, isEmpty);
+      expect(open.hingeStatus, FoldHingeStatus.fullyOpen);
       final merged = native.forViewport(view, [cutout, folded]);
       expect(merged.divisions, [hinge]);
       expect(merged.occlusions, [camera]);
+      expect(merged.hingeStatus, FoldHingeStatus.partiallyOpen);
+      final closed = FoldLayout(
+        viewSize: view,
+        hingeStatus: FoldHingeStatus.closed,
+      );
+      expect(identical(closed.forViewport(view, [flat]), closed), isTrue);
       final rotated = merged.forViewport(view.flipped, [folded]);
       expect(rotated.viewSize, view.flipped);
       expect(rotated.occlusions, isEmpty);
@@ -101,7 +102,8 @@ void main() {
           state: DisplayFeatureState.postureFlat,
         ),
       ]);
-      expect(flat, FoldLayout.empty);
+      expect(flat.divisions, isEmpty);
+      expect(flat.hingeStatus, FoldHingeStatus.fullyOpen);
       expect(flat.panesIn(room), [room]);
       final book = FoldLayout.empty.forViewport(view, const [
         DisplayFeature(
@@ -116,9 +118,8 @@ void main() {
         ),
       ]);
       expect(book.viewSize, view);
-      expect(book.supportsReservedRegions, isFalse);
       expect(book.barEdge, FoldBarEdge.bottom);
-      expect(book.hingeStatus, FoldHingeStatus.unknown);
+      expect(book.hingeStatus, FoldHingeStatus.partiallyOpen);
       expect(book.divisions, [fold]);
       expect(book.occlusions, [camera]);
       expect(book.panesIn(room), const [
@@ -138,6 +139,17 @@ void main() {
       ]);
     },
   );
+
+  test('a fold with a width divides nothing while it lies flat', () {
+    // As flutter/flutter#193025 reports a fully open iPhone Duo.
+    const flat = DisplayFeature(
+      bounds: Rect.fromLTWH(430, 0, 40, 600),
+      type: DisplayFeatureType.fold,
+      state: DisplayFeatureState.postureFlat,
+    );
+    final open = FoldLayout.empty.forViewport(view, const [flat]);
+    expect(open.panesIn(room), [room]);
+  });
 
   test('a flat view has one pane even with an active inner camera', () {
     final snapshot = layout(
@@ -244,14 +256,10 @@ void main() {
       const Size(double.nan, 32),
       Size.infinite,
     ]) {
-      expect(
-        () => FoldLayout(viewSize: size, supportsReservedRegions: true),
-        throwsArgumentError,
-      );
+      expect(() => FoldLayout(viewSize: size), throwsArgumentError);
     }
     final collapsed = FoldLayout(
       viewSize: const Size(0, 600),
-      supportsReservedRegions: true,
       divisions: const [Rect.fromLTRB(0, 0, 0, 600)],
     );
     expect(collapsed.divisions, isEmpty);
@@ -323,11 +331,7 @@ void main() {
               ? Rect.fromLTRB(start, 0, end, 17)
               : Rect.fromLTRB(0, start, 23, end);
         });
-        final snapshot = FoldLayout(
-          viewSize: size,
-          supportsReservedRegions: true,
-          divisions: bands,
-        );
+        final snapshot = FoldLayout(viewSize: size, divisions: bands);
         final panes = snapshot.panesIn(Offset.zero & size);
         for (var y = 0; y < 17; y++) {
           for (var x = 0; x < 23; x++) {

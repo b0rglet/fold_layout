@@ -11,7 +11,7 @@ const bodyKey = Key('body');
 const barKey = Key('bar');
 
 FoldLayout layout(FoldBarEdge edge) =>
-    FoldLayout(viewSize: size, supportsReservedRegions: true, barEdge: edge);
+    FoldLayout(viewSize: size, barEdge: edge);
 
 void main() {
   testWidgets('centered panels move only as far as an obstruction requires', (
@@ -30,7 +30,6 @@ void main() {
     }) async {
       source.value = FoldLayout(
         viewSize: snapshotSize,
-        supportsReservedRegions: true,
         occlusions: cameras,
         divisions: divisions,
       );
@@ -259,7 +258,6 @@ void main() {
         'width': 800.0,
         'height': 600,
         'barEdge': 'right',
-        'supported': true,
         'occlusions': [
           [780, -20, 40, 60],
         ],
@@ -307,7 +305,7 @@ void main() {
         sink.error(code: 'view_detached');
         await tester.pumpAndSettle();
         expect(tester.takeException(), isA<PlatformException>());
-        expect(seen.last, FoldLayout.empty);
+        expect(seen.last, FoldLayout(viewSize: size));
         sink.success(event);
         await tester.pumpAndSettle();
         expect(seen.last.barEdge, FoldBarEdge.right);
@@ -315,7 +313,7 @@ void main() {
         expect(cancels, 1);
         await tester.pumpWidget(first);
         expect(listens, 2);
-        expect(seen.last, FoldLayout.empty);
+        expect(seen.last, FoldLayout(viewSize: size));
       } finally {
         await tester.pumpWidget(const SizedBox());
         debugDefaultTargetPlatformOverride = null;
@@ -349,6 +347,163 @@ void main() {
     );
   });
 
+  testWidgets('a scope publishes its regions where Flutter reports none', (
+    tester,
+  ) async {
+    final source = ValueNotifier(FoldLayout.empty);
+    addTearDown(source.dispose);
+    late List<DisplayFeature> features;
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: FoldLayoutScope(
+          source: source,
+          child: Builder(
+            builder: (context) {
+              features = MediaQuery.displayFeaturesOf(context);
+              return const _Counter();
+            },
+          ),
+        ),
+      ),
+    );
+    expect(features, isEmpty);
+    await tester.tap(find.text('0'));
+    source.value = FoldLayout(
+      viewSize: size,
+      occlusions: const [Rect.fromLTWH(760, 0, 40, 40)],
+      divisions: const [Rect.fromLTWH(390, 0, 20, 600)],
+    );
+    await tester.pump();
+    expect(features, const [
+      DisplayFeature(
+        bounds: Rect.fromLTWH(760, 0, 40, 40),
+        type: DisplayFeatureType.cutout,
+        state: DisplayFeatureState.unknown,
+      ),
+      DisplayFeature(
+        bounds: Rect.fromLTWH(390, 0, 20, 600),
+        type: DisplayFeatureType.fold,
+        state: DisplayFeatureState.postureHalfOpened,
+      ),
+    ]);
+    expect(find.text('1'), findsOneWidget);
+    source.value = FoldLayout(
+      viewSize: size.flipped,
+      divisions: const [Rect.fromLTWH(290, 0, 20, 800)],
+    );
+    await tester.pump();
+    expect(features, isEmpty);
+  });
+
+  testWidgets('published regions rebuild dependents only when they change', (
+    tester,
+  ) async {
+    final source = ValueNotifier(
+      FoldLayout(
+        viewSize: size,
+        divisions: const [Rect.fromLTWH(390, 0, 20, 600)],
+      ),
+    );
+    addTearDown(source.dispose);
+    var builds = 0;
+    final reader = Builder(
+      builder: (context) {
+        MediaQuery.displayFeaturesOf(context);
+        builds++;
+        return const SizedBox();
+      },
+    );
+    for (final keyboard in [0.0, 200.0]) {
+      await tester.pumpWidget(
+        MediaQuery(
+          data: MediaQueryData(
+            size: size,
+            viewInsets: EdgeInsets.only(bottom: keyboard),
+          ),
+          child: FoldLayoutScope(source: source, child: reader),
+        ),
+      );
+    }
+    expect(builds, 1);
+  });
+
+  testWidgets('a scope leaves the display features Flutter reports alone', (
+    tester,
+  ) async {
+    const reported = [
+      DisplayFeature(
+        bounds: Rect.fromLTWH(400, 0, 0, 600),
+        type: DisplayFeatureType.fold,
+        state: DisplayFeatureState.postureHalfOpened,
+      ),
+    ];
+    final source = ValueNotifier(
+      FoldLayout(
+        viewSize: size,
+        occlusions: const [Rect.fromLTWH(760, 0, 40, 40)],
+      ),
+    );
+    addTearDown(source.dispose);
+    late List<DisplayFeature> features;
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(size: size, displayFeatures: reported),
+        child: FoldLayoutScope(
+          source: source,
+          child: Builder(
+            builder: (context) {
+              features = MediaQuery.displayFeaturesOf(context);
+              return const SizedBox();
+            },
+          ),
+        ),
+      ),
+    );
+    expect(features, reported);
+  });
+
+  testWidgets("Flutter's own dialog keeps to one side of a published fold", (
+    tester,
+  ) async {
+    final source = ValueNotifier(
+      FoldLayout(
+        viewSize: size,
+        divisions: const [Rect.fromLTWH(390, 0, 20, 600)],
+      ),
+    );
+    addTearDown(source.dispose);
+    late BuildContext page;
+    await tester.pumpWidget(
+      FoldLayoutScope(
+        source: source,
+        child: WidgetsApp(
+          color: const Color(0xFF000000),
+          pageRouteBuilder: <T>(settings, builder) => PageRouteBuilder<T>(
+            settings: settings,
+            pageBuilder: (context, _, _) => builder(context),
+          ),
+          home: Builder(
+            builder: (context) {
+              page = context;
+              return const SizedBox();
+            },
+          ),
+        ),
+      ),
+    );
+    showGeneralDialog<void>(
+      context: page,
+      pageBuilder: (_, _, _) =>
+          const Center(child: SizedBox(key: bodyKey, width: 300, height: 200)),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(find.byKey(bodyKey)),
+      const Rect.fromLTWH(45, 200, 300, 200),
+    );
+  });
+
   testWidgets(
     'a non-iOS scope and an absent scope both allow ordinary phone layout',
     (tester) async {
@@ -356,7 +511,7 @@ void main() {
       try {
         final reader = Builder(
           builder: (context) {
-            expect(FoldLayoutScope.of(context), FoldLayout.empty);
+            expect(FoldLayoutScope.of(context), FoldLayout(viewSize: size));
             return const SizedBox();
           },
         );

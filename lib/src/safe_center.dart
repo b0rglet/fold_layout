@@ -34,7 +34,7 @@ class FoldSafeAlign extends StatelessWidget {
         final view = Offset.zero & size;
         final visible = media.viewInsets.deflateRect(view);
         final safe = visible.intersect(media.viewPadding.deflateRect(view));
-        final geometry = layout.forViewport(size, media.displayFeatures);
+        final geometry = layout.forViewport(size);
         Rect? pane;
         var regions = <Rect>[];
         var largestArea = 0.0;
