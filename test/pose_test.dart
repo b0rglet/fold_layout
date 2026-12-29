@@ -6,10 +6,12 @@ import 'package:fold_layout/testing.dart';
 void main() {
   late MediaQueryData media;
   late FoldLayout layout;
+  late double? angle;
   final reader = Builder(
     builder: (context) {
       media = MediaQuery.of(context);
       layout = FoldLayoutScope.of(context);
+      angle = FoldLayoutScope.hingeAngleOf(context).value;
       return const SizedBox();
     },
   );
@@ -64,10 +66,16 @@ void main() {
 
   testWidgets('a pose reaches an app that has its own scope', (tester) async {
     final app = FoldLayoutScope(child: reader);
-    for (final pose in [FoldPose.duoCover, FoldPose.duoBook]) {
+    for (final (pose, degrees) in [
+      (FoldPose.duoCover, null),
+      (FoldPose.duoBook, 90.0),
+    ]) {
       setView(tester, pose);
-      await tester.pumpWidget(pose.wrap(app));
+      await tester.pumpWidget(
+        pose.wrap(app, hingeAngle: AlwaysStoppedAnimation(degrees)),
+      );
       expect(layout, pose.layout);
+      expect(angle, degrees);
     }
   });
 

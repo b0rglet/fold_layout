@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import 'layout.dart';
@@ -131,9 +132,9 @@ class FoldPose {
     duoTabletop,
   ];
 
-  /// Gives [child] this pose's padding and layout. The test view must already
-  /// have [size].
-  Widget wrap(Widget child) => Builder(
+  /// Gives [child] this pose's padding and layout, and [hingeAngle] to its
+  /// effects. The test view must already have [size].
+  Widget wrap(Widget child, {ValueListenable<double?>? hingeAngle}) => Builder(
     builder: (context) {
       final media = MediaQuery.of(context);
       assert(
@@ -152,6 +153,7 @@ class FoldPose {
         ),
         child: FoldLayoutScope(
           source: AlwaysStoppedAnimation(layout),
+          hingeAngle: hingeAngle,
           child: child,
         ),
       );

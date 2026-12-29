@@ -3,6 +3,7 @@
 @interface FoldLayoutProbe ()
 @property(nonatomic, copy) NSDictionary *lastLayout;
 @property(nonatomic, copy) NSString *hingeStatus;
+@property(nonatomic, strong) NSNumber *hingeAngle, *lastAngle;
 @end
 
 #if __IPHONE_OS_VERSION_MAX_ALLOWED >= 270100
@@ -35,18 +36,7 @@ static NSArray *Frames(UIView *view, UIViewReservedRegionKind *kind) API_AVAILAB
     if (@available(iOS 27.1, *)) {
       __weak FoldLayoutProbe *weakSelf = self;
       [self addInteraction:[[UIHingeInteraction alloc] initWithUpdateHandler:^(UIHingeInteraction *interaction, UIHingeInteractionUpdate *update) {
-        FoldLayoutProbe *probe = weakSelf;
-        NSString *status = @"unknown";
-        switch (update.hinge.status) {
-          case UIHingeStatusClosed: status = @"closed"; break;
-          case UIHingeStatusPartiallyOpen: status = @"partiallyOpen"; break;
-          case UIHingeStatusFullyOpen: status = @"fullyOpen"; break;
-          default: break;
-        }
-        if (![status isEqual:probe.hingeStatus]) {
-          probe.hingeStatus = status;
-          [probe setNeedsUpdateConstraints];
-        }
+        [weakSelf hingeDidChange:update.hinge];
       }]];
       [self registerForTraitChanges:UITraitCollection.systemTraitsAffectingVerticalBarEdge
                         withHandler:^(FoldLayoutProbe *view, UITraitCollection *previous) {
@@ -58,15 +48,46 @@ static NSArray *Frames(UIView *view, UIViewReservedRegionKind *kind) API_AVAILAB
   return self;
 }
 
+#if __IPHONE_OS_VERSION_MAX_ALLOWED >= 270100
+- (void)hingeDidChange:(UIHinge *)hinge {
+  NSString *status = @"unknown";
+  switch (hinge.status) {
+    case UIHingeStatusClosed: status = @"closed"; break;
+    case UIHingeStatusPartiallyOpen: status = @"partiallyOpen"; break;
+    case UIHingeStatusFullyOpen: status = @"fullyOpen"; break;
+    default: break;
+  }
+  if (![status isEqual:self.hingeStatus]) {
+    self.hingeStatus = status;
+    [self setNeedsUpdateConstraints];
+  }
+  self.hingeAngle = hinge ? @(hinge.angle * 180 / M_PI) : nil;
+  [self publishAngle];
+}
+
+/// Counts inactive folds too. UIKit activates a fold once the hinge rests half
+/// open, which is too late for an animation.
+- (void)publishAngle API_AVAILABLE(ios(27.1)) {
+  if (!self.sink) return;
+  NSNumber *angle = nil;
+  for (UIViewReservedRegion *fold in [self reservedRegionsOfKind:UIViewReservedRegionKind.divisionRegionKind
+                                                        options:UIViewReservedRegionQueryOptionsIncludeInactive]) {
+    if (CGRectIntersectsRect(fold.frame, self.bounds)) angle = self.hingeAngle;
+  }
+  if (angle == self.lastAngle || [angle isEqual:self.lastAngle]) return;
+  self.lastAngle = angle;
+  self.sink(angle);
+}
+#endif
+
 - (void)publishLayout {
   if (!self.sink) return;
   NSArray *divisions = @[];
   NSArray *occlusions = @[];
   NSString *edge = @"bottom";
-  BOOL supported = NO;
 #if __IPHONE_OS_VERSION_MAX_ALLOWED >= 270100
   if (@available(iOS 27.1, *)) {
-    supported = YES;
+    [self publishAngle];
     divisions = Frames(self, UIViewReservedRegionKind.divisionRegionKind);
     occlusions = Frames(self, UIViewReservedRegionKind.occlusionRegionKind);
     edge = FoldPhysicalBarEdge(self.traitCollection.verticalBarEdge, self.effectiveUserInterfaceLayoutDirection);
@@ -74,8 +95,7 @@ static NSArray *Frames(UIView *view, UIViewReservedRegionKind *kind) API_AVAILAB
 #endif
   NSDictionary *layout = @{
     @"width": @(self.bounds.size.width), @"height": @(self.bounds.size.height),
-    @"supported": @(supported), @"barEdge": edge,
-    @"hingeStatus": self.hingeStatus ?: @"unknown",
+    @"barEdge": edge, @"hingeStatus": self.hingeStatus ?: @"unknown",
     @"occlusions": occlusions, @"divisions": divisions
   };
   if (![layout isEqual:self.lastLayout]) {

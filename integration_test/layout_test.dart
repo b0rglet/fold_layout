@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,12 +14,16 @@ void main() {
     for (var mount = 0; mount < 2; mount++) {
       FoldLayout latest = FoldLayout.empty;
       Size logicalSize = Size.zero;
+      late ValueListenable<double?> angle;
+      late Animation<double> flatness;
       var tapped = false;
       await tester.pumpWidget(
         FoldLayoutScope(
           child: Builder(
             builder: (context) {
               latest = FoldLayoutScope.of(context);
+              angle = FoldLayoutScope.hingeAngleOf(context);
+              flatness = FoldLayoutScope.flatnessOf(context);
               final view = View.of(context);
               logicalSize = view.physicalSize / view.devicePixelRatio;
               return GestureDetector(
@@ -67,7 +72,9 @@ void main() {
       const hinge = String.fromEnvironment('FOLD_EXPECT_HINGE');
       if (hinge.isNotEmpty) {
         expect(latest.hingeStatus != FoldHingeStatus.unknown, hinge == 'true');
+        expect(angle.value != null, hinge == 'true');
       }
+      if (latest.divisions.isEmpty) expect(flatness.value, 1);
       await tester.tapAt(logicalSize.center(Offset.zero));
       await tester.pump();
       expect(tapped, isTrue);

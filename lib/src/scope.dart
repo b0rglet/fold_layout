@@ -4,10 +4,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import 'hinge.dart';
 import 'layout.dart';
 
 /// Provides the current [FoldLayout] to descendants: the platform's regions and
-/// those Flutter reports. [source] replaces the platform reading.
+/// those Flutter reports. [source] and [hingeAngle] replace the platform's
+/// readings, for tests and previews.
 ///
 /// Where Flutter reports no display features, the scope publishes the layout's
 /// regions in [MediaQuery]. Above the navigator, that keeps Flutter's own
@@ -16,9 +18,15 @@ import 'layout.dart';
 /// Inside another scope, a scope without readings of its own changes nothing,
 /// so a test can wrap a whole app that has one.
 class FoldLayoutScope extends StatelessWidget {
-  const FoldLayoutScope({super.key, this.source, required this.child});
+  const FoldLayoutScope({
+    super.key,
+    this.source,
+    this.hingeAngle,
+    required this.child,
+  });
 
   final ValueListenable<FoldLayout>? source;
+  final ValueListenable<double?>? hingeAngle;
   final Widget child;
 
   /// Without a scope, holds just the regions Flutter reports.
@@ -38,9 +46,24 @@ class FoldLayoutScope extends StatelessWidget {
     return point.isFinite ? point : null;
   }
 
+  /// How flat the window is, for effects that follow the fold: 1 while flat,
+  /// 0.5 at a right angle, 0 when shut. It stays 1 where no fold crosses the
+  /// window, as on the outer screen and on other devices.
+  static Animation<double> flatnessOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<HingeData>()?.state.flatness ??
+      kAlwaysCompleteAnimation;
+
+  /// The hinge angle in degrees as iOS reports it, from 0 when shut to 180, or
+  /// null while no fold crosses the window. iOS picks the rate and the steps,
+  /// so lay out from [of] and animate with [flatnessOf].
+  static ValueListenable<double?> hingeAngleOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<HingeData>()?.angle ??
+      _platformLayout.hingeAngle;
+
   @override
   Widget build(BuildContext context) {
     if (source == null &&
+        hingeAngle == null &&
         context.getInheritedWidgetOfExactType<LayoutData>() != null) {
       return child;
     }
@@ -59,7 +82,11 @@ class FoldLayoutScope extends StatelessWidget {
             data: publish
                 ? media.copyWith(displayFeatures: layout.displayFeatures)
                 : media,
-            child: child!,
+            child: HingeScope(
+              angle: hingeAngle ?? _platformLayout.hingeAngle,
+              flat: layout.hingeStatus == FoldHingeStatus.fullyOpen,
+              child: child!,
+            ),
           ),
         );
       },
@@ -81,6 +108,7 @@ final _platformLayout = _PlatformLayout();
 class _PlatformLayout extends ChangeNotifier
     implements ValueListenable<FoldLayout> {
   static const _channel = EventChannel('fold_layout/layout');
+  final hingeAngle = ValueNotifier<double?>(null);
   StreamSubscription<dynamic>? _events;
 
   @override
@@ -108,6 +136,10 @@ class _PlatformLayout extends ChangeNotifier
   }
 
   void _onEvent(dynamic event) {
+    if (event is num?) {
+      hingeAngle.value = event?.toDouble();
+      return;
+    }
     final data = event as Map<Object?, Object?>;
     _update(
       FoldLayout(
@@ -150,6 +182,7 @@ class _PlatformLayout extends ChangeNotifier
       unawaited(_events?.cancel());
       _events = null;
       _value = FoldLayout.empty;
+      hingeAngle.value = null;
     }
   }
 }
