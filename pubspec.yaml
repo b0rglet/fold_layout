@@ -1,7 +1,8 @@
 name: fold_layout
 description: >-
-  Lay out Flutter UI around folds and cameras. Reads iPhone Duo fold and camera
-  regions on iOS and merges the display features Flutter reports on Android.
+  Lay out Flutter UI around folds and cameras and animate it with the hinge.
+  Reads the iPhone Duo's regions and hinge angle on iOS, and uses the display
+  features Flutter reports on Android.
 version: 0.1.0
 publish_to: none
 repository: https://github.com/b0rglet/fold_layout
