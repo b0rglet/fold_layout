@@ -11,7 +11,15 @@ package_dir=$(cd "$(dirname "$0")/.." && pwd)
 flutter_bin=${FLUTTER_BIN:-"$package_dir/.fvm/flutter_sdk/bin/flutter"}
 [[ -x $flutter_bin ]] || flutter_bin=flutter
 scratch=$(mktemp -d)
-trap 'rm -rf "$scratch"' EXIT
+# Xcode keeps caches for every folder it builds in. No later run can use the
+# ones for this folder.
+cleanup() {
+  find ~/Library/Developer/Xcode/DerivedData -maxdepth 1 -name 'Runner-*' \
+    -newerBB "$scratch" -exec grep -rqF "${scratch##*/}" {} \; \
+    -exec rm -rf {} + || true
+  rm -rf "$scratch"
+}
+trap cleanup EXIT
 
 "$flutter_bin" create --platforms=ios --no-pub --org dev.foldlayout.test \
   --project-name fold_layout_host "$scratch/host"
