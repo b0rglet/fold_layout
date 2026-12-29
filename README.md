@@ -4,7 +4,7 @@ Lays out Flutter UI around folds and cameras.
 
 ## Platforms
 
-- **iOS:** the plugin reads UIKit's fold and camera regions, preferred bar edge and hinge status. This needs iOS 27.1 or later at run time and a build with the iOS 27.1 SDK or later; otherwise the snapshot has no regions. The plugin uses Swift Package Manager.
+- **iOS:** the plugin reads UIKit's fold and camera regions, preferred bar edge and hinge status. This needs iOS 27.1 or later at run time and a build with the iOS 27.1 SDK or later; otherwise the snapshot has no regions. The plugin supports Swift Package Manager and CocoaPods.
 - **Other platforms:** no native code. `forViewport` merges the display features Flutter reports in `MediaQuery`. `barEdge` stays `bottom` and `hingeStatus` stays `unknown`.
 
 ## Usage
